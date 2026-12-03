@@ -58,6 +58,26 @@ fn large_documents_stop_at_the_limit() {
 }
 
 #[test]
+fn email_autolinks_stop_at_the_limit() {
+    // Email links are made after inline parsing, in one pass over each text
+    // node, so a paragraph of them has to stop inside that pass.
+    let (options, extensions) = config("tdesktop");
+    for unit in [&b"a@b.c "[..], b"xmpp:a@b.c ", b"mailto:a@b.c "] {
+        let mut parser = tmarkdown::blocks::Parser::new(options, extensions);
+        parser.set_memory_limit(LIMIT);
+        parser.feed(&fill(unit));
+        assert!(parser.finish().is_none());
+        // The node array grows by doubling, so one step can reach twice it.
+        assert!(
+            parser.tree.memory() <= 2 * LIMIT,
+            "{} held {} MB",
+            String::from_utf8_lossy(unit),
+            parser.tree.memory() >> 20
+        );
+    }
+}
+
+#[test]
 fn the_spec_document_stays_under_the_limit() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let spec = std::fs::read(root.join("oracle/cmark-gfm/test/spec.txt"));

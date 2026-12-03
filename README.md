@@ -79,7 +79,10 @@ about 0.6 of cmark-gfm's time over the set, from 0.46 on lists and tables to
   its node arena, strings, block contents and references, not allocator
   calls, so the threshold is not at the same byte. `tools/memory.py` compares
   the two counts on large inputs of many shapes: at a 120 MB limit both stop
-  the same ones.
+  the same ones. The engine also checks the limit while it splits email
+  autolinks out of text, where cmark-gfm finishes the pass before it looks at
+  the flag, so a paragraph of addresses stops near the limit instead of
+  holding several hundred megabytes first.
 - **Undefined behaviour in C.** Where cmark-gfm reads past the end of a
   buffer (an entity name followed by a NUL, a scanner that accepts NUL at the
   end of a subject), tmarkdown stops at the end. The parser never reaches these

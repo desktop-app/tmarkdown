@@ -1983,7 +1983,8 @@ fn postprocess_text(tree: &mut Tree, text: NodeId) {
     tree.set_literal_view(text, view(0, data.len()));
 
     loop {
-        if offset >= remaining {
+        // Past the limit the parse is dropped, so stop splitting.
+        if offset >= remaining || tree.over_limit() {
             break;
         }
         let from = start + offset;
@@ -2114,7 +2115,7 @@ pub fn autolink_postprocess(tree: &mut Tree, root: NodeId) {
     let mut in_link = false;
     loop {
         let ev = iter.next(tree);
-        if ev == Event::Done {
+        if ev == Event::Done || tree.over_limit() {
             break;
         }
         let node = iter.node();
