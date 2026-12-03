@@ -60,7 +60,7 @@ def main():
         lines.append(digest_line(ident, block))
         full.append(b"@ " + ident.encode("utf-8") + b"\n" + block)
     Path(options.golden).parent.mkdir(parents=True, exist_ok=True)
-    Path(options.golden).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    Path(options.golden).write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
     if options.full:
         Path(options.full).write_bytes(b"".join(full))
     print(len(lines), "records")
