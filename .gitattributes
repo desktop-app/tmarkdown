@@ -1,0 +1,2 @@
+corpus/*.mdc -text
+corpus/golden/** text eol=lf
