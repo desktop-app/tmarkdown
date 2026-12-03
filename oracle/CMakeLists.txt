@@ -25,3 +25,18 @@ target_include_directories(cmark_oracle PRIVATE
 target_link_libraries(cmark_oracle PRIVATE
     libcmark-gfm-extensions_static
     libcmark-gfm_static)
+
+# cmark_util_oracle: calls the character class, UTF-8 and HTML entity
+# functions directly, for the Rust ports of them.
+add_executable(cmark_util_oracle util_oracle.c)
+target_compile_definitions(cmark_util_oracle PRIVATE
+    CMARK_GFM_STATIC_DEFINE
+    CMARK_GFM_EXTENSIONS_STATIC_DEFINE)
+target_include_directories(cmark_util_oracle PRIVATE
+    ${CMARK_ROOT}/src
+    ${CMARK_ROOT}/extensions
+    ${CMAKE_CURRENT_BINARY_DIR}/cmark-gfm/src
+    ${CMAKE_CURRENT_BINARY_DIR}/cmark-gfm/extensions)
+target_link_libraries(cmark_util_oracle PRIVATE
+    libcmark-gfm-extensions_static
+    libcmark-gfm_static)
