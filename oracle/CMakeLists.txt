@@ -40,3 +40,20 @@ target_include_directories(cmark_util_oracle PRIVATE
 target_link_libraries(cmark_util_oracle PRIVATE
     libcmark-gfm-extensions_static
     libcmark-gfm_static)
+
+# tmarkdown_abi_check: the engine through include/tmarkdown.h, printing what
+# cmark_oracle prints. Built when TMARKDOWN_C_LIBRARY names the tmarkdown_c
+# static library (cargo build --release -p tmarkdown-c).
+set(TMARKDOWN_C_LIBRARY "" CACHE FILEPATH "The tmarkdown_c static library")
+if (TMARKDOWN_C_LIBRARY)
+    add_executable(tmarkdown_abi_check abi_main.c)
+    target_include_directories(tmarkdown_abi_check PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../include)
+    target_link_libraries(tmarkdown_abi_check PRIVATE ${TMARKDOWN_C_LIBRARY})
+    if (WIN32)
+        target_link_libraries(tmarkdown_abi_check PRIVATE
+            kernel32 ntdll userenv ws2_32 dbghelp)
+    else()
+        target_link_libraries(tmarkdown_abi_check PRIVATE pthread dl m)
+    endif()
+endif()

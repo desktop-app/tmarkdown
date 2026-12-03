@@ -3,7 +3,7 @@
 // so the two can be compared byte for byte.
 //
 // Usage:
-//   cmark_oracle [--config tdesktop|commonmark] < corpus.mdc
+//   cmark_oracle [--config tdesktop|full|commonmark] < corpus.mdc
 //   cmark_oracle --scan < scans.mdc
 //   cmark_oracle [--config tdesktop|commonmark] --bench <file> <iterations>
 //   cmark_oracle [--config tdesktop|commonmark] --peak <file>
@@ -210,7 +210,13 @@ static void PrintNode(cmark_node *node, int depth) {
 }
 
 static int Options(const char *config) {
-	if (!strcmp(config, "tdesktop")) {
+	if (!strcmp(config, "full")) {
+		return CMARK_OPT_SOURCEPOS
+			| CMARK_OPT_FOOTNOTES
+			| CMARK_OPT_SMART
+			| CMARK_OPT_LIBERAL_HTML_TAG
+			| CMARK_OPT_VALIDATE_UTF8;
+	} else if (!strcmp(config, "tdesktop")) {
 		return CMARK_OPT_DEFAULT
 			| CMARK_OPT_SOURCEPOS
 			| CMARK_OPT_FOOTNOTES
@@ -220,7 +226,7 @@ static int Options(const char *config) {
 }
 
 static int Extended(const char *config) {
-	return !strcmp(config, "tdesktop");
+	return !strcmp(config, "tdesktop") || !strcmp(config, "full");
 }
 
 static cmark_node *ParseRoot(

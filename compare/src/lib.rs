@@ -154,8 +154,20 @@ fn print_tree(out: &mut Vec<u8>, tree: &Tree, root: NodeId) {
     }
 }
 
+/// The configurations: "tdesktop" as Telegram Desktop parses, "full" with
+/// every option that changes the tree and single-tilde strikethrough, and
+/// "commonmark" with no extensions.
 pub fn config(name: &str) -> (u32, Extensions) {
-    if name == "tdesktop" {
+    if name == "full" {
+        (
+            tmarkdown::OPT_SOURCEPOS
+                | tmarkdown::OPT_FOOTNOTES
+                | tmarkdown::OPT_SMART
+                | tmarkdown::OPT_LIBERAL_HTML_TAG
+                | tmarkdown::OPT_VALIDATE_UTF8,
+            Extensions::ALL,
+        )
+    } else if name == "tdesktop" {
         (
             tmarkdown::OPT_DEFAULT
                 | tmarkdown::OPT_SOURCEPOS

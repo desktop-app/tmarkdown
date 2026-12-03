@@ -120,3 +120,13 @@ fn fuzz() {
 fn spec_without_extensions() {
     check("spec.mdc", "spec_commonmark.tsv", "commonmark");
 }
+
+#[test]
+fn spec_with_every_option() {
+    check("spec.mdc", "spec_full.tsv", "full");
+}
+
+#[test]
+fn fuzz_with_every_option() {
+    check("fuzz.mdc", "fuzz_full.tsv", "full");
+}

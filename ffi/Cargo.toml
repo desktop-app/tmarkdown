@@ -1,0 +1,19 @@
+[package]
+name = "tmarkdown-c"
+description = "The C interface of tmarkdown, declared in include/tmarkdown.h"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "tmarkdown_c"
+path = "src/lib.rs"
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+tmarkdown = { path = "../engine" }
+
+[lints.rust]
+unsafe_code = "deny"

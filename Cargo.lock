@@ -7,6 +7,13 @@ name = "tmarkdown"
 version = "0.1.0"
 
 [[package]]
+name = "tmarkdown-c"
+version = "0.1.0"
+dependencies = [
+ "tmarkdown",
+]
+
+[[package]]
 name = "tmarkdown-compare"
 version = "0.1.0"
 dependencies = [
