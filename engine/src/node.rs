@@ -228,6 +228,10 @@ pub struct Tree {
     pub nodes: Vec<Node>,
     pub pool: Vec<u8>,
     pub tables: Vec<TableData>,
+    /// The memory the parse may use, see [`Tree::memory`].
+    pub limit: usize,
+    /// Bytes held outside the arena and the pool: block contents.
+    pub accounted: usize,
 }
 
 impl Default for Tree {
@@ -242,7 +246,26 @@ impl Tree {
             nodes: Vec::new(),
             pool: STATICS.to_vec(),
             tables: Vec::new(),
+            limit: usize::MAX,
+            accounted: 0,
         }
+    }
+
+    /// The memory the tree holds: the node arena, the string pool, the
+    /// tables and the block contents read so far. Freed nodes stay in the
+    /// arena, as cmark's freed nodes would count until freed. What else
+    /// the parser holds grows with the input alone.
+    pub fn memory(&self) -> usize {
+        self.nodes.capacity() * std::mem::size_of::<Node>()
+            + self.pool.capacity()
+            + self.tables.capacity() * std::mem::size_of::<TableData>()
+            + self.accounted
+    }
+
+    /// Whether the parse passed its memory limit and must stop.
+    #[inline]
+    pub fn over_limit(&self) -> bool {
+        self.limit != usize::MAX && self.memory() > self.limit
     }
 
     pub fn add(&mut self, node: Node) -> NodeId {

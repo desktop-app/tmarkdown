@@ -21,6 +21,30 @@ fn main() {
                 i += 1;
             }
             "--scan" => scan = true,
+            "--peak" if i + 1 < args.len() => {
+                // The accounted memory only grows, so its peak is its end.
+                let data = std::fs::read(&args[i + 1]).expect("peak input");
+                let (options, extensions) = config(&config_name);
+                let limit = args.get(i + 2).map_or(usize::MAX, |mb| {
+                    mb.parse::<usize>().expect("limit in MB") << 20
+                });
+                let Some(document) = tmarkdown::parse_with_limit(&data, options, extensions, limit)
+                else {
+                    println!("aborted");
+                    return;
+                };
+                let mut nodes = 0;
+                let mut iter = tmarkdown::node::Iter::new(document.root);
+                loop {
+                    match iter.next(&document.tree) {
+                        tmarkdown::node::Event::Done => break,
+                        tmarkdown::node::Event::Enter => nodes += 1,
+                        tmarkdown::node::Event::Exit => {}
+                    }
+                }
+                println!("peak {} nodes {}", document.tree.memory(), nodes);
+                return;
+            }
             "--bench" if i + 2 < args.len() => {
                 let data = std::fs::read(&args[i + 1]).expect("bench input");
                 let iterations: usize = args[i + 2].parse().expect("iterations");

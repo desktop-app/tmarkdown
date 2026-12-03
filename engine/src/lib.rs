@@ -53,11 +53,24 @@ pub struct Document {
 
 /// Parses a document as cmark_parser_feed() and cmark_parser_finish() do.
 pub fn parse(input: &[u8], options: u32, extensions: Extensions) -> Document {
+    parse_with_limit(input, options, extensions, usize::MAX).expect("parse without a limit")
+}
+
+/// Parses a document, giving up once the parse holds more than
+/// `memory_limit` bytes (see [`Tree::memory`]), as cmark-gfm gives up under
+/// an allocator that trips its abort flag. None when it gave up.
+pub fn parse_with_limit(
+    input: &[u8],
+    options: u32,
+    extensions: Extensions,
+    memory_limit: usize,
+) -> Option<Document> {
     let mut parser = blocks::Parser::new(options, extensions);
+    parser.set_memory_limit(memory_limit);
     parser.feed(input);
-    let root = parser.finish();
-    Document {
+    let root = parser.finish()?;
+    Some(Document {
         tree: parser.tree,
         root,
-    }
+    })
 }

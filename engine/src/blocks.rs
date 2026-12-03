@@ -188,6 +188,8 @@ pub struct Parser {
     last_buffer_ended_with_cr: bool,
     total_size: u64,
     extensions: Extensions,
+    /// The memory limit was passed: lines are ignored, finish() fails.
+    aborted: bool,
 }
 
 impl Parser {
@@ -216,6 +218,7 @@ impl Parser {
             last_buffer_ended_with_cr: false,
             total_size: 0,
             extensions,
+            aborted: false,
         }
     }
 
@@ -277,6 +280,7 @@ impl Parser {
         }
         if self.input_len > self.offset {
             let (from, to) = (self.offset as usize, self.input_len as usize);
+            self.tree.accounted += to - from;
             let content = &mut self.tree.nodes[node as usize].content;
             content.extend_from_slice(&self.curline[from..to]);
         }
@@ -454,6 +458,10 @@ impl Parser {
                     config: &config,
                 };
                 inline_parser.parse_inlines(cur);
+                if self.tree.over_limit() {
+                    self.aborted = true;
+                    return;
+                }
             }
         }
     }
@@ -633,7 +641,7 @@ impl Parser {
             100000
         };
         self.process_inlines();
-        if self.options & OPT_FOOTNOTES != 0 {
+        if !self.aborted && self.options & OPT_FOOTNOTES != 0 {
             self.process_footnotes();
         }
     }
@@ -1235,6 +1243,9 @@ impl Parser {
 
     /// S_process_line.
     fn process_line(&mut self, buffer: &[u8]) {
+        if self.aborted {
+            return;
+        }
         self.curline.clear();
         if self.options & OPT_VALIDATE_UTF8 != 0 {
             utf8::check(&mut self.curline, buffer);
@@ -1279,20 +1290,38 @@ impl Parser {
         }
         self.last_line_length = last_line_length;
         self.curline.clear();
+        if self.tree.over_limit() {
+            self.aborted = true;
+        }
     }
 
     /// cmark_parser_finish.
-    pub fn finish(&mut self) -> NodeId {
+    /// Sets the memory the parse may use, see [`Tree::memory`].
+    pub fn set_memory_limit(&mut self, limit: usize) {
+        self.tree.limit = limit;
+    }
+
+    /// cmark_parser_finish. None when the parse passed its memory limit.
+    pub fn finish(&mut self) -> Option<NodeId> {
         if !self.linebuf.is_empty() {
             let line = std::mem::take(&mut self.linebuf);
             self.process_line(&line);
         }
+        if self.aborted {
+            return None;
+        }
         self.finalize_document();
+        if self.aborted || self.tree.over_limit() {
+            return None;
+        }
         self.tree.consolidate_text_nodes(self.root);
         if self.extensions.autolink {
             autolink_postprocess(&mut self.tree, self.root);
         }
-        self.root
+        if self.tree.over_limit() {
+            return None;
+        }
+        Some(self.root)
     }
 
     // The table extension.

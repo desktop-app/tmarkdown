@@ -367,6 +367,8 @@ fn reference_create(tree: &mut Tree, refmap: &mut RefMap, label: &[u8], url: &[u
     let url = clean_url(tree, url);
     let title = clean_title(tree, title);
     let size = (url.len + title.len) as usize;
+    // The label, the entry and its place in the sorted order, about.
+    tree.accounted += reflabel.capacity() + 64;
     refmap.insert(reflabel, size, Reference { url, title });
 }
 
@@ -610,13 +612,12 @@ impl<'a> InlineParser<'a> {
             return 0;
         }
         loop {
-            loop {
-                let c = subj.peek_char();
-                if c == 0 || c == b'`' {
-                    break;
-                }
-                subj.advance();
-            }
+            // Skip to the next backtick, stopping at a NUL as peek_char does.
+            let rest = &subj.input[subj.pos as usize..subj.len as usize];
+            subj.pos += rest
+                .iter()
+                .position(|&c| c == b'`' || c == 0)
+                .unwrap_or(rest.len()) as i32;
             if subj.is_eof() {
                 break;
             }
@@ -1527,7 +1528,12 @@ impl<'a> InlineParser<'a> {
             scanned_for_backticks: false,
             no_link_openers: true,
         };
-        while !subj.is_eof() && self.parse_inline(&mut subj, parent) {}
+        while !subj.is_eof() && self.parse_inline(&mut subj, parent) {
+            if self.tree.over_limit() {
+                // The parse is abandoned: the tree is never returned.
+                return;
+            }
+        }
         self.process_emphasis(&mut subj, 0);
     }
 

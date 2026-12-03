@@ -5,6 +5,8 @@
 // Usage:
 //   cmark_oracle [--config tdesktop|commonmark] < corpus.mdc
 //   cmark_oracle --scan < scans.mdc
+//   cmark_oracle [--config tdesktop|commonmark] --bench <file> <iterations>
+//   cmark_oracle [--config tdesktop|commonmark] --peak <file>
 //
 // Input records:  "@ <id>\n<length>\n<bytes>\n"
 // Parse output:   "@ <id>\n" then "ok" or "null", one line per node
@@ -21,6 +23,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #ifdef _WIN32
 #include <fcntl.h>
@@ -220,7 +223,11 @@ static int Extended(const char *config) {
 	return !strcmp(config, "tdesktop");
 }
 
-static void Parse(const Record *record, const char *config) {
+static cmark_node *ParseRoot(
+		const unsigned char *data,
+		size_t length,
+		const char *config,
+		cmark_mem *mem) {
 	static const char *extensions[] = {
 		"table",
 		"strikethrough",
@@ -228,7 +235,9 @@ static void Parse(const Record *record, const char *config) {
 		"tagfilter",
 		"tasklist",
 	};
-	cmark_parser *parser = cmark_parser_new(Options(config));
+	cmark_parser *parser = mem
+		? cmark_parser_new_with_mem(Options(config), mem)
+		: cmark_parser_new(Options(config));
 	if (Extended(config)) {
 		for (size_t i = 0; i != sizeof(extensions) / sizeof(extensions[0]); ++i) {
 			cmark_syntax_extension *extension = cmark_find_syntax_extension(
@@ -240,8 +249,14 @@ static void Parse(const Record *record, const char *config) {
 			}
 		}
 	}
-	cmark_parser_feed(parser, (const char *)record->data, record->length);
+	cmark_parser_feed(parser, (const char *)data, length);
 	cmark_node *root = cmark_parser_finish(parser);
+	cmark_parser_free(parser);
+	return root;
+}
+
+static void Parse(const Record *record, const char *config) {
+	cmark_node *root = ParseRoot(record->data, record->length, config, NULL);
 	printf("@ %s\n", record->id);
 	if (!root) {
 		printf("null\n");
@@ -251,7 +266,130 @@ static void Parse(const Record *record, const char *config) {
 		cmark_node_free(root);
 	}
 	printf(".\n");
-	cmark_parser_free(parser);
+}
+
+// Counts the bytes cmark holds, each allocation with a 16-byte header that
+// keeps its size, and the peak of that count, for calibrating the engine's
+// memory accounting against cmark's.
+typedef struct {
+	size_t used;
+	size_t peak;
+} Counter;
+
+static Counter Counted;
+
+typedef struct {
+	size_t size;
+	size_t padding;
+} CountedHeader;
+
+static void CountAdd(size_t size) {
+	Counted.used += size;
+	if (Counted.used > Counted.peak) {
+		Counted.peak = Counted.used;
+	}
+}
+
+static void *CountedCalloc(size_t count, size_t size) {
+	const size_t total = count * size + sizeof(CountedHeader);
+	CountedHeader *header = calloc(1, total);
+	if (!header) {
+		abort();
+	}
+	header->size = total;
+	CountAdd(total);
+	return header + 1;
+}
+
+static void *CountedRealloc(void *ptr, size_t size) {
+	CountedHeader *old = ptr ? (CountedHeader *)ptr - 1 : NULL;
+	const size_t oldTotal = old ? old->size : 0;
+	const size_t total = size + sizeof(CountedHeader);
+	CountedHeader *header = realloc(old, total);
+	if (!header) {
+		abort();
+	}
+	header->size = total;
+	Counted.used -= oldTotal;
+	CountAdd(total);
+	return header + 1;
+}
+
+static void CountedFree(void *ptr) {
+	if (ptr) {
+		CountedHeader *header = (CountedHeader *)ptr - 1;
+		Counted.used -= header->size;
+		free(header);
+	}
+}
+
+static cmark_mem CountingMem = { CountedCalloc, CountedRealloc, CountedFree };
+
+// Parses a file under the counting allocator and prints the peak of the
+// bytes cmark held and the size of the tree.
+static int Peak(const char *path, const char *config) {
+	FILE *file = fopen(path, "rb");
+	if (!file) {
+		fprintf(stderr, "can't open %s\n", path);
+		return 2;
+	}
+	fseek(file, 0, SEEK_END);
+	const long size = ftell(file);
+	fseek(file, 0, SEEK_SET);
+	unsigned char *data = malloc(size > 0 ? (size_t)size : 1);
+	if (fread(data, 1, (size_t)size, file) != (size_t)size) {
+		fprintf(stderr, "can't read %s\n", path);
+		return 2;
+	}
+	fclose(file);
+	cmark_node *root = ParseRoot(data, (size_t)size, config, &CountingMem);
+	size_t nodes = 0;
+	cmark_iter *iter = cmark_iter_new(root);
+	cmark_event_type event;
+	while ((event = cmark_iter_next(iter)) != CMARK_EVENT_DONE) {
+		if (event == CMARK_EVENT_ENTER) {
+			++nodes;
+		}
+	}
+	cmark_iter_free(iter);
+	printf("peak %zu nodes %zu\n", Counted.peak, nodes);
+	cmark_node_free(root);
+	free(data);
+	return 0;
+}
+
+// Parses a file the given number of times, freeing each tree, and prints
+// the time per parse, as tmarkdown_compare --bench does for the engine.
+static int Bench(const char *path, int iterations, const char *config) {
+	FILE *file = fopen(path, "rb");
+	if (!file) {
+		fprintf(stderr, "can't open %s\n", path);
+		return 2;
+	}
+	fseek(file, 0, SEEK_END);
+	const long size = ftell(file);
+	fseek(file, 0, SEEK_SET);
+	unsigned char *data = malloc(size > 0 ? (size_t)size : 1);
+	if (fread(data, 1, (size_t)size, file) != (size_t)size) {
+		fprintf(stderr, "can't read %s\n", path);
+		return 2;
+	}
+	fclose(file);
+	struct timespec started, finished;
+	timespec_get(&started, TIME_UTC);
+	for (int i = 0; i != iterations; ++i) {
+		cmark_node *root = ParseRoot(data, (size_t)size, config, NULL);
+		cmark_node_free(root);
+	}
+	timespec_get(&finished, TIME_UTC);
+	const double elapsed = (double)(finished.tv_sec - started.tv_sec)
+		+ (double)(finished.tv_nsec - started.tv_nsec) / 1e9;
+	printf(
+		"%d iterations, %.3f ms each\n",
+		iterations,
+		elapsed * 1000.0 / iterations);
+	free(data);
+	return 0;
 }
 
 typedef struct {
@@ -323,6 +461,12 @@ int main(int argc, char *argv[]) {
 			scan = 1;
 		} else if (!strcmp(argv[i], "--config") && i + 1 < argc) {
 			config = argv[++i];
+		} else if (!strcmp(argv[i], "--peak") && i + 1 < argc) {
+			cmark_gfm_core_extensions_ensure_registered();
+			return Peak(argv[i + 1], config);
+		} else if (!strcmp(argv[i], "--bench") && i + 2 < argc) {
+			cmark_gfm_core_extensions_ensure_registered();
+			return Bench(argv[i + 1], atoi(argv[i + 2]), config);
 		} else {
 			fprintf(stderr, "unknown argument %s\n", argv[i]);
 			return 2;
