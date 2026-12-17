@@ -1,3 +1,4 @@
 [submodule "oracle/cmark-gfm"]
 	path = oracle/cmark-gfm
 	url = https://github.com/desktop-app/cmark-gfm.git
+	update = none

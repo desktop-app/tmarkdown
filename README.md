@@ -61,7 +61,8 @@ without the oracle:
 - `scans.mdc` and `utils.mdc`: every scanner, and the UTF-8, case folding
   and entity functions, with exhaustive sweeps.
 
-With the oracle built (`cmake -S oracle -B out/oracle` and
+With the oracle fetched (`git submodule update --init --checkout`) and built
+(`cmake -S oracle -B out/oracle` and
 `cmake --build out/oracle --config Release`), `tools/compare_run.py` compares
 full trees on any corpus, `tools/corpus_fuzz.py --seed N` makes new random
 campaigns, and `tools/abi_run.py` checks the C interface. Beyond the
